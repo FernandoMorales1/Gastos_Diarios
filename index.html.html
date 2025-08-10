@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Control de Gastos Diarios</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, Arial; margin:0; padding:20px; background:linear-gradient(180deg,#071027 0%, #021024 100%); color:#e6eef6}
+    .container{max-width:1100px;margin:0 auto}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between}
+    h1{font-size:20px;margin:0}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:16px;margin-top:16px}
+    form{display:flex;flex-direction:column;gap:8px}
+    label{font-size:13px;color:var(--muted)}
+    input,select,textarea{background:var(--glass);border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px;color:inherit}
+    .row{display:flex;gap:8px}
+    .row input, .row select{flex:1}
+    button{background:var(--accent);color:#012027;border:none;padding:10px 12px;border-radius:10px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03);font-size:13px}
+    .actions{display:flex;gap:6px}
+    .small{font-size:12px;color:var(--muted)}
+    .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr;}.charts{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Control de Gastos Diarios — Interfaz en Español</h1>
+        <div class="small">Añade tus gastos, visualiza gráficos y exporta a XLSX sin servidor.</div>
+      </div>
+      <div class="small">Guardado local (localStorage). Exporta/Importa con XLSX.</div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <form id="form-gasto">
+          <input type="hidden" id="editIndex" value="-1">
+          <div class="row">
+            <div style="flex:1">
+              <label>Fecha</label>
+              <input type="date" id="fecha" required>
+            </div>
+            <div style="width:150px">
+              <label>Monto (RD$)</label>
+              <input type="number" id="monto" step="0.01" min="0" required>
+            </div>
+          </div>
+
+          <div class="row">
+            <div style="flex:1">
+              <label>Categoría</label>
+              <select id="categoria"></select>
+            </div>
+            <div style="width:120px">
+              <label>Pago con</label>
+              <select id="metodo">
+                <option>Efectivo</option>
+                <option>Tarjeta</option>
+                <option>Transferencia</option>
+                <option>Otro</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label>Descripción</label>
+            <input id="descripcion" placeholder="Ej. Almuerzo en trabajo">
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="btnAdd" type="submit">Agregar gasto</button>
+            <button id="btnCancel" type="button" class="ghost">Limpiar</button>
+            <button id="btnExport" type="button" class="ghost">Exportar a XLSX</button>
+            <button id="btnImport" type="button" class="ghost">Importar XLSX</button>
+            <input id="fileInput" type="file" accept=".xlsx,.xls" style="display:none">
+          </div>
+        </form>
+
+        <div style="margin-top:12px">
+          <div class="small">Total gastado: <strong id="total">RD$ 0.00</strong></div>
+          <div class="small">Número de registros: <strong id="count">0</strong></div>
+        </div>
+
+        <div style="margin-top:12px;overflow:auto;max-height:320px">
+          <table id="tabla">
+            <thead>
+              <tr><th>Fecha</th><th>Monto</th><th>Categoría</th><th>Descripción</th><th>Metodo</th><th>Acciones</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">Resumen por categoría</h3>
+          <canvas id="pieChart" width="400" height="300"></canvas>
+          <div class="small" style="margin-top:10px">Haz click en una categoría en la tabla para filtrar.</div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin-top:0">Evolución en el tiempo</h3>
+          <canvas id="lineChart" width="400" height="200"></canvas>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin-top:0">Opciones rápidas</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+            <button id="btnTemplate" class="ghost">Descargar plantilla XLSX</button>
+            <button id="btnClear" class="ghost">Borrar todos los datos</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="small">Sugerencia: puedes desplegar esta página en Netlify o GitHub Pages. ¿Quieres que la convierta en una app PWA o te muestre cómo desplegar?</footer>
+  </div>
+
+  <!-- Librerías: Chart.js y SheetJS (XLSX) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <script>
+    // Categorías por defecto
+    const CATEGORIAS = ['Alimentos','Transporte','Vivienda','Entretenimiento','Salud','Educación','Compras','Ahorro','Otros'];
+
+    // Elementos
+    const categoriaEl = document.getElementById('categoria');
+    const form = document.getElementById('form-gasto');
+    const tablaBody = document.querySelector('#tabla tbody');
+    const totalEl = document.getElementById('total');
+    const countEl = document.getElementById('count');
+    const fileInput = document.getElementById('fileInput');
+
+    // Chart instances
+    let pieChart, lineChart;
+
+    // Inicializar select de categorias
+    function initCategorias(){
+      categoriaEl.innerHTML = '';
+      CATEGORIAS.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;categoriaEl.appendChild(o)})
+    }
+
+    // LocalStorage key
+    const KEY = 'gastos_diarios_v1';
+
+    // Cargar gastos
+    function load(){
+      try{
+        const raw = localStorage.getItem(KEY);
+        return raw? JSON.parse(raw) : [];
+      }catch(e){return []}
+    }
+
+    function save(data){ localStorage.setItem(KEY, JSON.stringify(data)); }
+
+    // Render tabla
+    function renderTable(){
+      const data = load();
+      tablaBody.innerHTML='';
+      data.forEach((r,i)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${r.fecha}</td><td>RD$ ${Number(r.monto).toFixed(2)}</td><td>${r.categoria}</td><td>${r.descripcion||''}</td><td>${r.metodo||''}</td><td class="actions"><button class="ghost" data-edit="${i}">Editar</button><button class="ghost" data-del="${i}">Eliminar</button></td>`;
+        tablaBody.appendChild(tr);
+      });
+      // totals
+      const total = data.reduce((s,x)=>s+Number(x.monto||0),0);
+      totalEl.textContent = 'RD$ ' + total.toFixed(2);
+      countEl.textContent = data.length;
+      updateCharts();
+    }
+
+    // Añadir/editar
+    form.addEventListener('submit', e=>{
+      e.preventDefault();
+      const editIndex = Number(document.getElementById('editIndex').value);
+      const registro = {
+        fecha: document.getElementById('fecha').value || new Date().toISOString().slice(0,10),
+        monto: parseFloat(document.getElementById('monto').value) || 0,
+        categoria: document.getElementById('categoria').value,
+        descripcion: document.getElementById('descripcion').value,
+        metodo: document.getElementById('metodo').value
+      };
+      const data = load();
+      if(editIndex>=0 && editIndex < data.length){ data[editIndex] = registro; document.getElementById('editIndex').value = -1; document.getElementById('btnAdd').textContent = 'Agregar gasto'; }
+      else data.push(registro);
+      save(data); renderTable(); form.reset();
+    });
+
+    // Limpiar
+    document.getElementById('btnCancel').addEventListener('click', ()=>{ form.reset(); document.getElementById('editIndex').value = -1; document.getElementById('btnAdd').textContent = 'Agregar gasto'; });
+
+    // Delegación en tabla para editar/eliminar
+    tablaBody.addEventListener('click', e=>{
+      if(e.target.dataset.edit){
+        const i = Number(e.target.dataset.edit); const data = load(); const r = data[i];
+        document.getElementById('fecha').value = r.fecha;
+        document.getElementById('monto').value = r.monto;
+        document.getElementById('categoria').value = r.categoria;
+        document.getElementById('descripcion').value = r.descripcion;
+        document.getElementById('metodo').value = r.metodo;
+        document.getElementById('editIndex').value = i; document.getElementById('btnAdd').textContent = 'Guardar cambios';
+      }
+      if(e.target.dataset.del){
+        const i = Number(e.target.dataset.del); const data = load(); if(confirm('Eliminar registro?')){ data.splice(i,1); save(data); renderTable(); }
+      }
+    });
+
+    // Clear all
+    document.getElementById('btnClear').addEventListener('click', ()=>{ if(confirm('Borrar TODOS los datos guardados?')){ localStorage.removeItem(KEY); renderTable(); } });
+
+    // Exportar a XLSX
+    document.getElementById('btnExport').addEventListener('click', ()=>{ exportToXLSX(); });
+
+    function exportToXLSX(){
+      const data = load();
+      if(!data.length){ alert('No hay datos para exportar'); return; }
+      // convertir a hoja
+      const ws_data = [['fecha','monto','categoria','descripcion','metodo'], ...data.map(d=>[d.fecha,d.monto,d.categoria,d.descripcion,d.metodo])];
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(ws_data);
+      XLSX.utils.book_append_sheet(wb, ws, 'Gastos');
+      XLSX.writeFile(wb, 'gastos_export.xlsx');
+    }
+
+    // Descargar plantilla
+    document.getElementById('btnTemplate').addEventListener('click', ()=>{
+      const ws_data = [['fecha (YYYY-MM-DD)','monto','categoria','descripcion','metodo'], ['2025-08-10', 350.50, 'Alimentos','Almuerzo','Efectivo']];
+      const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(ws_data); XLSX.utils.book_append_sheet(wb, ws, 'Plantilla'); XLSX.writeFile(wb,'plantilla_gastos.xlsx');
+    });
+
+    // Importar XLSX
+    document.getElementById('btnImport').addEventListener('click', ()=> fileInput.click());
+    fileInput.addEventListener('change', async (ev)=>{
+      const f = ev.target.files[0]; if(!f) return; const data = await f.arrayBuffer(); const wb = XLSX.read(data);
+      const first = wb.Sheets[wb.SheetNames[0]]; const aoa = XLSX.utils.sheet_to_json(first,{header:1,defval:''});
+      // intentar mapear
+      const rows = aoa.slice(1).map(r=>({fecha: r[0]||'', monto: Number(r[1]||0), categoria: r[2]||'Otros', descripcion: r[3]||'', metodo: r[4]||''}));
+      const existing = load(); const merged = existing.concat(rows.filter(r=>r.fecha && r.monto));
+      save(merged); renderTable(); alert('Importación completada. ' + rows.length + ' filas procesadas.');
+      fileInput.value = '';
+    });
+
+    // Charts
+    function updateCharts(){
+      const data = load();
+      const byCat = {};
+      CATEGORIAS.forEach(c=> byCat[c]=0);
+      data.forEach(r=>{ if(!byCat[r.categoria]) byCat[r.categoria]=0; byCat[r.categoria] += Number(r.monto||0); });
+      const labels = Object.keys(byCat).filter(k=>byCat[k]>0);
+      const values = labels.map(l=>byCat[l]);
+
+      // Pie chart
+      if(pieChart) pieChart.destroy();
+      const ctxPie = document.getElementById('pieChart').getContext('2d');
+      pieChart = new Chart(ctxPie, { type:'pie', data:{ labels: labels, datasets:[{ data: values }] }, options:{ responsive:true, plugins:{legend:{position:'bottom'}}}});
+
+      // Line chart: agrupado por fecha
+      const byDate = {};
+      data.forEach(r=>{ byDate[r.fecha] = (byDate[r.fecha]||0)+Number(r.monto||0); });
+      const dates = Object.keys(byDate).sort();
+      const amounts = dates.map(d=>byDate[d]);
+      if(lineChart) lineChart.destroy();
+      const ctxLine = document.getElementById('lineChart').getContext('2d');
+      lineChart = new Chart(ctxLine, { type:'line', data:{ labels: dates, datasets:[{ label:'Gasto diario (RD$)', data: amounts, fill:false, tension:0.3 }] }, options:{ responsive:true, plugins:{legend:{display:false}}, scales:{x:{ticks:{maxRotation:45, minRotation:0}}}}});
+    }
+
+    // Inicialización
+    function init(){ initCategorias(); renderTable();
+      // preparar fecha por defecto hoy
+      const hoy = new Date().toISOString().slice(0,10); document.getElementById('fecha').value = hoy;
+    }
+
+    init();
+  </script>
+</body>
+</html>
